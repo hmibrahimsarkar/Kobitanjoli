@@ -1,0 +1,106 @@
+name: Build and Release Android APK
+
+on:
+  push:
+    branches: [ "main", "master" ]
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      release_title:
+        description: 'রিলিজ টাইটেল (ঐচ্ছিক)'
+        required: false
+        default: ''
+      release_notes:
+        description: 'রিলিজ নোটস (ঐচ্ছিক)'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build & Release APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+          cache: gradle
+
+      - name: Restore Keystore
+        run: |
+          if [ -f debug.keystore.base64 ]; then
+            echo "Restoring debug.keystore from base64..."
+            base64 -d debug.keystore.base64 > debug.keystore
+          elif [ ! -f debug.keystore ]; then
+            echo "Generating debug.keystore..."
+            keytool -genkey -v -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+          fi
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x gradlew
+
+      - name: Build Debug APK with Gradle
+        run: ./gradlew assembleDebug --no-daemon --stacktrace
+
+      - name: Prepare APK for Release
+        run: |
+          mkdir -p release-apk
+          cp app/build/outputs/apk/debug/app-debug.apk release-apk/Kobitanjoli-v1.0.apk
+          echo "APK prepared: release-apk/Kobitanjoli-v1.0.apk"
+          ls -lh release-apk/
+
+      - name: Upload APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Kobitanjoli-v1.0-apk
+          path: release-apk/Kobitanjoli-v1.0.apk
+
+      - name: Determine Release Tag
+        id: tag_info
+        run: |
+          if [[ "${{ github.ref }}" == refs/tags/* ]]; then
+            TAG_NAME="${GITHUB_REF#refs/tags/}"
+          else
+            TAG_NAME="v1.0.${{ github.run_number }}"
+          fi
+          echo "tag=$TAG_NAME" >> $GITHUB_OUTPUT
+          DATE_STR=$(date +'%d/%m/%Y %H:%M UTC')
+          echo "date=$DATE_STR" >> $GITHUB_OUTPUT
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.tag_info.outputs.tag }}
+          name: ${{ inputs.release_title != '' && inputs.release_title || format('কবিতাঞ্জলি রিলিজ {0}', steps.tag_info.outputs.tag) }}
+          body: |
+            ## 🌸 কবিতাঞ্জলি (Kobitanjoli) Android App
+
+            ${{ inputs.release_notes != '' && inputs.release_notes || 'স্বয়ংক্রিয়ভাবে GitHub Actions দ্বারা বিল্ড সম্পন্ন ও রিলিজ তৈরি করা হয়েছে।' }}
+
+            ### 📱 অ্যাপ ডাউনলোড ও ইন্সটল করার নিয়ম:
+            1. নিচে থাকা **Assets** ড্রপডাউন থেকে **`Kobitanjoli-v1.0.apk`** ফাইলটি ডাউনলোড করুন।
+            2. ফাইলটি আপনার অ্যান্ড্রয়েড ফোনে ওপেন করে **Install** বাটনে চাপুন।
+            3. প্রথমবারের মতো অজানা উৎস থেকে ইন্সটল করতে চাইলে "Install unknown apps" অনুমতি (Allow) দিন।
+
+            ---
+            - **সংস্করণ ট্যাগ (Tag):** `${{ steps.tag_info.outputs.tag }}`
+            - **বিল্ড রান (Build Run):** `#${{ github.run_number }}`
+            - **তারিখ (Date):** `${{ steps.tag_info.outputs.date }}`
+            - **কমিট (Commit):** `${{ github.sha }}`
+          files: |
+            release-apk/Kobitanjoli-v1.0.apk
+          draft: false
+          prerelease: false
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

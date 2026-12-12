@@ -1,0 +1,6 @@
+{
+  "name": "কবিতাঞ্জলি",
+  "description": "কবিতাঞ্জলি - বাংলা কবিতা পড়া, পোস্ট করা ও অফলাইনে সংরক্ষণ করার প্রিমিয়াম অ্যাপ",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
